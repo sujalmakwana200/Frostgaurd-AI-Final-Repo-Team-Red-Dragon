@@ -5,7 +5,8 @@ services:
     dockerfilePath: ./Dockerfile
     plan: starter
     healthCheckPath: /_stcore/health
-    autoDeploy: true
+    # Deploy only after the GitHub Actions checks pass (replaces the deprecated autoDeploy: true).
+    autoDeployTrigger: checksPass
     envVars:
       # Streamlit reads $PORT via the Dockerfile CMD; Render sets it automatically.
       # Add your optional secrets here (or in the Render dashboard):

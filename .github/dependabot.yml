@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # Weekly update PRs. CI runs on each one, so a bad upgrade is caught before it can merge.
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly

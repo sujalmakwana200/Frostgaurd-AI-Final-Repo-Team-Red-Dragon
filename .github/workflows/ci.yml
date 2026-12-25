@@ -1,30 +1,101 @@
-name: ML Pipeline CI
+name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"        # same as the Dockerfile (python:3.12-slim)
+  FROSTGUARD_START_API: "0"     # tests never spawn the API subprocess
 
 jobs:
-  test:
+  lint:
+    name: Lint (syntax and undefined names)
     runs-on: ubuntu-latest
-
+    timeout-minutes: 5
     steps:
-      - name: Check out code
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install ruff (the version is pinned once, in requirements-dev.txt)
+        run: pip install "$(grep '^ruff==' requirements-dev.txt)"
+      - run: ruff check .
 
-      - name: Install dependencies
+  test:
+    name: Tests (API, models, dashboard boot, budgets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - name: Install the pinned dependencies
         run: |
           python -m pip install --upgrade pip
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-          pip install pytest
+          pip install -r requirements-dev.txt
+          pip check
+      - name: Run the test suite
+        run: pytest -q
 
-      - name: Run unit tests
+  docker:
+    name: Docker image builds, models load, container is healthy
+    needs: [lint, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t frostguard:ci .
+      - name: Models load inside the image (same Python and libraries as production)
         run: |
-          pytest tests/
+          docker run --rm frostguard:ci python -c \
+            "import glob, joblib; files = sorted(glob.glob('*.joblib')); assert files, 'no model files in the image'; [joblib.load(f) for f in files]; print('models ok:', files)"
+      - name: Container starts and passes the health check
+        run: |
+          docker run -d --name fg -e PORT=8501 -p 8501:8501 frostguard:ci
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8501/_stcore/health; then
+              echo; echo "healthy after $i checks"; exit 0
+            fi
+            sleep 2
+          done
+          echo "container never became healthy"; docker logs fg; exit 1
+
+  audit:
+    name: Dependency vulnerability scan (advisory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true      # reports problems without blocking merges
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install pip-audit && pip-audit -r requirements.txt
+
+  # One stable name to require in the branch protection rule.
+  ci-ok:
+    name: CI passed
+    if: always()
+    needs: [lint, test, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "lint=${{ needs.lint.result }} test=${{ needs.test.result }} docker=${{ needs.docker.result }}"
+          [ "${{ needs.lint.result }}" = "success" ] && [ "${{ needs.test.result }}" = "success" ] && [ "${{ needs.docker.result }}" = "success" ]
