@@ -2,7 +2,7 @@
 # A loose ">=" lets a new release reach production untested (it already
 # happened once: scikit-learn>1.8.0 installed 1.9.x and broke the model files).
 # Update through the Dependabot PRs: CI runs on each one before it can merge.
-streamlit==1.67.0
+streamlit==1.69.0
 pydeck==0.9.3
 fastapi==0.162.0
 uvicorn[standard]==0.54.0
