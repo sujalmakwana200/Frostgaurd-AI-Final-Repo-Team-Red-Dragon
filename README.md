@@ -1,7 +1,7 @@
 # FrostGuard AI 🧊
 ### Cold Chain Command Center — Real-Time Healthcare Logistics Intelligence
 
-> A production-grade fleet monitoring system for cold-chain medical cargo, built for Gujarat's pharmaceutical and blood-bank logistics corridors.
+> A fleet monitoring system for cold-chain medical cargo, built for Gujarat's pharmaceutical and blood-bank logistics corridors. The fleet and its telemetry are simulated; see the data note below.
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-FrostGuard_AI-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://frostgaurd-ai-final-repo-team-red-dragon.onrender.com)
 
@@ -10,12 +10,12 @@
 ## Tech Stack
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![Streamlit](https://img.shields.io/badge/Streamlit-1.37+-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-1.67-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Optional-009688?style=for-the-badge&logo=fastapi&logoColor=white)
 ![Flask](https://img.shields.io/badge/Flask-Optional-000000?style=for-the-badge&logo=flask&logoColor=white)
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-1.8-F7931E?style=for-the-badge&logo=scikit-learn&logoColor=white)
-![Pandas](https://img.shields.io/badge/Pandas-2.2-150458?style=for-the-badge&logo=pandas&logoColor=white)
-![NumPy](https://img.shields.io/badge/NumPy-1.26-013243?style=for-the-badge&logo=numpy&logoColor=white)
+![Pandas](https://img.shields.io/badge/Pandas-3.1-150458?style=for-the-badge&logo=pandas&logoColor=white)
+![NumPy](https://img.shields.io/badge/NumPy-2.5-013243?style=for-the-badge&logo=numpy&logoColor=white)
 ![Supabase](https://img.shields.io/badge/Supabase-Optional-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)
 ![Google Gemini](https://img.shields.io/badge/Google_Gemini-Optional-4285F4?style=for-the-badge&logo=google&logoColor=white)
 ![PyDeck](https://img.shields.io/badge/PyDeck-Maps-FF6B35?style=for-the-badge&logo=mapbox&logoColor=white)
@@ -61,15 +61,74 @@ FrostGuard AI is a live Streamlit dashboard that monitors a fleet of 13 medical 
 
 ## Demo
 
+### Run with Docker (recommended)
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows / macOS) or Docker Engine (Linux), and it must be **running**.
+
 ```bash
 git clone https://github.com/sujalmakwana200/Frostgaurd-AI-Final-Repo-Team-Red-Dragon.git
 cd Frostgaurd-AI-Final-Repo-Team-Red-Dragon
-python -m venv .venv && .venv\Scripts\activate   # Windows
+
+# 1. Build the image (a few minutes the first time; cached afterwards)
+docker build -t frostguard-ai .
+
+# 2. Run the container and publish port 8501
+docker run --rm --name frostguard -p 8501:8501 -e PORT=8501 frostguard-ai
+```
+
+Open **http://localhost:8501**. Press `Ctrl+C` to stop (`--rm` removes the container for you).
+
+Check that it is healthy from a second terminal:
+
+```bash
+curl http://localhost:8501/_stcore/health        # prints: ok
+# Windows PowerShell: use curl.exe (plain "curl" is an alias for Invoke-WebRequest)
+curl.exe http://localhost:8501/_stcore/health
+```
+
+To run it in the background instead:
+
+```bash
+docker run -d --name frostguard -p 8501:8501 -e PORT=8501 frostguard-ai
+docker logs -f frostguard              # follow the logs
+docker stop frostguard && docker rm frostguard
+```
+
+> **Why `-e PORT=8501`?** The container starts Streamlit on whatever `$PORT` is set to (Render sets it automatically) and falls back to **10000** when it is not set. The flag makes the app listen on the port you publish with `-p`. Without it, use `-p 8501:10000` instead.
+
+<details>
+<summary><b>Troubleshooting Docker</b></summary>
+
+| Symptom | Cause and fix |
+|---|---|
+| `Cannot connect to the Docker daemon` / `docker: command not found` | Docker is not running or not installed. Start Docker Desktop and wait until it says it is running. |
+| The page does not load but the container is up | `PORT` was not set. Re-run with `-e PORT=8501`, or publish `-p 8501:10000`. |
+| `port is already allocated` | Something else uses 8501. Change the left number: `-p 8502:8501`, then open `http://localhost:8502`. |
+| `exec ./start.sh: no such file or directory` or `required file not found` (Windows) | `start.sh` was checked out with Windows (CRLF) line endings, which Linux cannot run. The repo's `.gitattributes` prevents this on a fresh clone. On an existing clone, `git pull` first, then restore the file with the commands below and rebuild. |
+| The first page load takes around 10 s on a small CPU | Normal. The models and map are built once after the server starts; later loads are fast. |
+| `docker build` cannot download packages | A network or proxy problem while running `pip install`. Retry; the dependency versions are pinned, so the result is the same each time. |
+
+Fix for an existing Windows clone (after `git pull`), then run `docker build` again:
+
+```powershell
+Remove-Item start.sh
+git checkout -- start.sh
+```
+
+</details>
+
+### Run locally with Python
+
+```bash
+git clone https://github.com/sujalmakwana200/Frostgaurd-AI-Final-Repo-Team-Red-Dragon.git
+cd Frostgaurd-AI-Final-Repo-Team-Red-Dragon
+python -m venv .venv
+.venv\Scripts\activate            # Windows      (macOS / Linux: source .venv/bin/activate)
 pip install -r requirements.txt
 streamlit run main_dashboard.py
 ```
 
-Open `http://localhost:8501`. The dashboard is self-contained: it loads the pre-trained model (`frostguard_ml.joblib`) and runs inference in-process. No separate backend needs to be started.
+Open `http://localhost:8501`. Use Python 3.12, the version CI and the Docker image use. The dashboard is self-contained: it loads the pre-trained model (`frostguard_ml.joblib`) and runs inference in-process, so nothing else has to be started. When run locally it also starts the optional `api.py` in the background on `127.0.0.1:5000`; set `FROSTGUARD_START_API=0` to skip that.
 
 **Demo flow:**
 1. Use the truck selector to browse all 13 active trucks
@@ -78,30 +137,36 @@ Open `http://localhost:8501`. The dashboard is self-contained: it loads the pre-
 4. Watch the KNN reroute kick in and the voice alert fire
 5. Check the Event Log panel for a timestamped breach history
 
+When no live telemetry source is connected the dashboard says **Demo mode** and shows the simulated fleet.
+
 ---
 
 ## System Architecture
 
 ```
-streamlit run main_dashboard.py      (single process)
+docker run … / streamlit run main_dashboard.py      (one Streamlit process)
         │
         ├── get_ml_engine()   loads frostguard_ml.joblib  (no training at boot)
         ├── get_knn_router()  fits NearestNeighbors on the 16 cold-storage nodes
-        ├── routes_cache.json precomputed OSRM road geometries
+        ├── routes_cache.json precomputed OSRM road geometries (no network at boot)
         ├── demo_fleet()      simulates 13 trucks each refresh
         │        └── FrostGuardML.analyze() → risk, forecast, anomaly, breach probability
+        ├── start_api_service()  starts api.py on 127.0.0.1:5000 (local runs only)
         └── Streamlit fragments render: map · metrics · alerts · fleet cards · event log
 ```
 
+The map draws simplified copies of the road routes (about 5 m tolerance for the active route, about 55 m for the faint background routes). The simulation still uses the full-resolution routes. This keeps each map refresh at roughly 0.3 MB instead of about 3.5 MB.
+
 ### Optional standalone services (not required by the dashboard)
 
-`Bridge.py` (Flask) and `api.py` (FastAPI) are REST backends for telemetry ingestion. Run one manually on port 5000 if you want to feed real/replayed telemetry; the dashboard merges live data over its simulation when it finds one.
+`api.py` (FastAPI) is a REST backend for telemetry ingestion. The dashboard merges live data over its simulation when it finds the API running.
 
 | Service | Run with | Notes |
 |---|---|---|
-| `Bridge.py` | `python Bridge.py` | Fuller API (`/truck/<id>`, `/ml_insight`, `/predictions`, `/summary`, `/command`, `/register_sim`), Discord webhook on CRITICAL (opt-in via `DISCORD_WEBHOOK`), optional Supabase sync, KNN breach-risk classifier from `frostguard_knn.joblib`. Trains its own ML model at startup, so it is heavier. |
-| `api.py` | `python api.py` | Minimal API (`/telemetry`, `/fleet`, `/latest`, `/health`, `/reset`). Its reroute logic is a placeholder stub, not the trained KNN. |
-| `trip_replay.py` | `python trip_replay.py` | Replays a bag from `data/healthcare_iot_target_dataset.csv` (not committed) to `:5000/telemetry`. |
+| `api.py` | started by the dashboard locally, or `uvicorn api:app --host 127.0.0.1 --port 5000` | Routes: `GET /health`, `/latest`, `/fleet` (open) and `POST /telemetry`, `/command`, `/reset` (need the `X-FrostGuard-Key` header). Writes are refused with **503** if `FROSTGUARD_API_KEY` is not set and **401** if the key is wrong. Fleet state is kept in memory, so run a single instance. Its reroute logic is a placeholder, not the trained KNN. |
+| `trip_replay.py` | `python trip_replay.py` | Replays a bag from `data/healthcare_iot_target_dataset.csv` (not committed) to `:5000/telemetry`, sending `FROSTGUARD_API_KEY` from the environment. |
+
+The API is not started on Render or Streamlit Cloud: it listens on `127.0.0.1` only, so nothing outside the container could reach it. Set `FROSTGUARD_START_API=1` to force it.
 
 ---
 
@@ -126,16 +191,22 @@ The ML engine (`frost_ml.py`) runs two models in tandem, each on its own feature
 
 **3. KNN — Facility Router (in `main_dashboard.py`)**
 - `NearestNeighbors` over the lat/lon of the 16 cold-storage nodes, queried with the truck's GPS position
-- Separately, `Bridge.py` uses `frostguard_knn.joblib` (a `KNeighborsClassifier` over a 15-feature telemetry vector, from `knn_adapter.py`) to estimate breach risk, then scores facilities by risk + distance
+- `knn_adapter.py`, `train_knn.py` and `frostguard_knn.joblib` hold a separate `KNeighborsClassifier` breach-risk experiment (15-feature telemetry vector). The running dashboard and API do not load it.
 - 16 storage nodes across Gujarat, Mumbai, Nashik, Indore, Jaipur, Delhi, Vellore, Bangalore, Chennai
 
 **Composite breach probability** fuses forecast headroom + anomaly score into a single 0–100 risk index per truck.
 
 ### Model Performance
-Metrics are computed on held-out simulated traces (split by trace) and compared against a "nothing changes" persistence baseline. They are printed at training time and stored in the model artifact:
-```
-r2_score · mae_celsius · rmse_celsius · skill_vs_persistence
-```
+Metrics are computed on held-out simulated traces (split by trace, 11,600 validation rows, 30 s horizon) and compared against a "nothing changes" persistence baseline. They are printed at training time and stored in the model artifact.
+
+| Metric | Value |
+|---|---|
+| Forecast MAE | 0.32 °C (persistence baseline: 0.45 °C) |
+| Forecast RMSE | 0.51 °C |
+| Skill vs persistence | +0.29 overall, +0.26 on fault windows |
+| R² of the predicted temperature | 0.84 |
+
+These numbers show how well the models learned the simulator. They are not a measure of accuracy on real trucks.
 
 ---
 
@@ -178,20 +249,30 @@ Frostgaurd-AI-Final-Repo-Team-Red-Dragon/
 ├── config.py                  # Thresholds, COLD_STORAGES (single source of truth), paths
 ├── frostguard_ml.joblib       # Pre-trained forecaster + detector (loaded at boot)
 ├── routes_cache.json          # Precomputed OSRM road routes
-├── frostguard_knn.joblib      # Pre-trained KNN breach-risk classifier (used by Bridge.py)
+├── frostguard_knn.joblib      # Pre-trained KNN breach-risk classifier (experiment, not loaded by the app)
 ├── knn_adapter.py             # KNN adapter + synthetic training data
 ├── train_model.py             # Retrain frostguard_ml.joblib
 ├── train_knn.py               # Retrain frostguard_knn.joblib
 ├── precompute_routes.py       # Regenerate routes_cache.json (needs internet)
-├── Bridge.py / api.py         # Optional standalone REST backends
-├── trip_replay.py             # Replay dataset telemetry to a backend
+├── api.py / security.py       # Optional REST backend for telemetry + API-key check
+├── trip_replay.py             # Replay dataset telemetry to the backend
+├── tests/                     # test_api.py (API) and test_safety.py (models, dashboard boot, budgets)
 ├── index.html                 # Static landing page for search engines (host separately)
-├── Dockerfile                 # python:3.12-slim, honours $PORT
+├── Dockerfile                 # python:3.12-slim, starts start.sh
+├── start.sh                   # Launches Streamlit on $PORT (default 10000)
+├── .dockerignore              # Keeps .git, caches and logs out of the image
+├── .gitattributes             # Forces LF line endings for start.sh and the Dockerfile
+├── .github/
+│   ├── workflows/ci.yml       # CI: lint → tests → Docker build + health check
+│   └── dependabot.yml         # Weekly dependency update PRs
+├── .devcontainer/             # Dev container config (VS Code / GitHub Codespaces)
 ├── render.yaml                # Render deployment config
-└── requirements.txt
+├── ruff.toml                  # Lint rules (syntax errors and undefined names)
+├── requirements.txt           # Runtime dependencies, pinned to exact versions
+└── requirements-dev.txt       # Adds pytest, httpx, ruff for development and CI
 ```
 
-Generated at runtime / not committed: `fleet_logs.csv`, `logs/`, and the optional `data/healthcare_iot_target_dataset.csv` and `config/frostguard_config.json`.
+Generated at runtime / not committed: `fleet_logs.csv`, `logs/`, and the optional `data/healthcare_iot_target_dataset.csv`.
 
 ### Retraining artifacts
 
@@ -201,11 +282,24 @@ python train_knn.py          # rewrites frostguard_knn.joblib
 python precompute_routes.py  # rewrites routes_cache.json (needs internet)
 ```
 
-`scikit-learn` is pinned (`==1.8.0`) because each artifact records the version it was trained with and is rejected if it doesn't match. If you change the pin, rerun the training scripts and commit the new artifacts.
+`scikit-learn` is pinned (`==1.8.0`) because each artifact records the version it was trained with and is rejected if it doesn't match. A test in CI loads every `.joblib` file, so a mismatch fails the build. If you change the pin, rerun the training scripts and commit the new artifacts.
 
 ## Deployment
 
-The `Dockerfile` binds to `$PORT` (set by Render), falling back to 8501 locally. `render.yaml` configures the Render service and its `/_stcore/health` health check.
+The `Dockerfile` starts `start.sh`, which binds to `$PORT` (set by Render) and falls back to 10000 when it is unset; pass `-e PORT=8501` when running locally (see **Demo**). `render.yaml` configures the Render service and its `/_stcore/health` health check, and sets `autoDeployTrigger: checksPass` so Render deploys only after CI passes. If the service was created by hand in the Render dashboard instead of from the Blueprint, set **Settings → Build & Deploy → Auto-Deploy → After CI Checks Pass** there.
+
+Streamlit Community Cloud can also run `main_dashboard.py` directly (choose Python 3.12). It redeploys on every push, so it is not gated by CI.
+
+### CI/CD
+
+Every push and pull request to `main` runs GitHub Actions (`.github/workflows/ci.yml`):
+
+1. **Lint:** `ruff` checks for syntax errors and undefined names
+2. **Tests:** 26 tests covering the API, model files, dashboard boot, map payload size, and leaked secrets
+3. **Docker:** builds the image, loads the models inside it, and waits for the container's health check
+4. **CI passed:** one summary check to require in the `main` branch protection rule
+
+Dependabot opens weekly pull requests for dependency updates, and CI runs on each one before it can merge.
 
 ---
 
@@ -218,6 +312,7 @@ While FrostGuard AI demonstrates a robust cold-chain monitoring system, there ar
 - Network latency and packet loss handling can be improved for rural deployments
 - ML models are trained on a synthetic thermal simulator, not real sensor data, and need real-world validation
 - Static cold storage nodes — dynamic availability is not yet considered
+- The optional API keeps fleet state in memory, so it cannot be scaled beyond one instance without a shared store
 
 **Future Improvements:**
 - Integration with real IoT sensors for live deployment
@@ -225,6 +320,7 @@ While FrostGuard AI demonstrates a robust cold-chain monitoring system, there ar
 - Dynamic cold storage discovery based on real-time availability
 - Mobile app for drivers with real-time alerts and instructions
 - Offline-first capabilities for low-connectivity regions
+- Split the dashboard, telemetry API, ML scoring and routing into separate containers
 
 ---
 
@@ -234,25 +330,30 @@ All optional. The app runs fully offline without any of these.
 
 | Variable | Purpose |
 |---|---|
-| `SUPABASE_URL` | Supabase project URL for cloud telemetry sync |
-| `SUPABASE_SERVICE_ROLE_KEY` (or `SUPABASE_KEY`) | Supabase key — used by `Bridge.py` only |
-| `DISCORD_WEBHOOK` | Discord webhook URL for CRITICAL alerts — used by `Bridge.py` only |
+| `PORT` | Port Streamlit listens on in the container. Render sets it; the default is 10000. |
+| `FROSTGUARD_START_API` | `1` forces the dashboard to start `api.py`, `0` skips it. Default: on for local runs, off on Render and Streamlit Cloud. |
+| `FROSTGUARD_API_KEY` | Key the API requires in the `X-FrostGuard-Key` header for `POST` routes. If unset, writes are refused. |
+| `ALLOWED_ORIGINS` | Comma-separated CORS origins for the API. Default: `http://localhost:8501` and `http://127.0.0.1:8501`. |
 | `DATASET_PATH` | Override path to the healthcare IoT CSV |
-| `FLEET_CSV` | Override path for fleet log output |
+| `RENDER` | Set by Render itself; makes the dashboard skip starting the API |
 
 ---
 
 ## Verification
 
 ```bash
-# Compile check — all modules
-python -m py_compile main_dashboard.py Bridge.py api.py frost_ml.py knn_adapter.py config.py trip_replay.py train_model.py train_knn.py
+pip install -r requirements-dev.txt
 
-# Bridge smoke test — expected output: 13 TRK-RD-001
-python -c "import Bridge; fleet=Bridge._simulate_fleet(); print(len(fleet), fleet[0]['truck_id'])"
+ruff check .          # syntax errors and undefined names
+pytest -q             # 26 tests: API, models, dashboard boot, map payload, secrets
+
+# Compile check — all modules
+python -m py_compile main_dashboard.py api.py frost_ml.py knn_adapter.py config.py security.py trip_replay.py train_model.py train_knn.py precompute_routes.py
 ```
+
+With the container running (see **Demo**), `curl http://localhost:8501/_stcore/health` should print `ok`.
 
 ---
 
-*FrostGuard AI · IIIT Vadodara · 2025*  
-*Built for real-world cold chain intelligence across India's healthcare logistics network.*
+*FrostGuard AI · IIIT Vadodara · 2026*  
+*Designed for cold-chain intelligence across India's healthcare logistics network.*
